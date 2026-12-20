@@ -21,6 +21,7 @@
 /build
 /data
 /results
+.cache
 
 *.log
 *.o

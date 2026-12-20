@@ -81,3 +81,32 @@ You can use the following functions to extract information from an ID:
 
 - https://instagram-engineering.com/sharding-ids-at-instagram-1cf5a71e5a5c
 - https://medium.com/pinterest-engineering/sharding-pinterest-how-we-scaled-our-mysql-fleet-3f341e96ca6f
+
+## Development with a Dev Container
+
+Install Docker or Podman and open this repository in a Dev Container with a
+compatible editor, such as Zed or VS Code. The container includes PostgreSQL 18,
+its server headers, build tools, and clangd. The initial build generates
+`compile_commands.json` so the editor can find PostgreSQL's headers.
+
+In the container terminal, run:
+
+```bash
+make
+make install
+make installcheck
+psql -h localhost -U postgres -c 'CREATE EXTENSION pgflake;'
+```
+
+The development database password is `dev`. To regenerate the compilation
+commands after changing build flags, run `make clean && bear -- make`.
+The database is for local development and lives in the container.
+
+Run `make perf` to benchmark and write `scripts/out.png`. The benchmark creates
+a temporary database and requires permission to create databases.
+The container terminal runs as root, so use `make install` without sudo.
+
+Run `make test-concurrency` to check for duplicate IDs across eight concurrent
+connections. It creates and removes a temporary database, and exits with an
+error if it finds duplicates. A passing run does not prove duplicates are
+impossible.

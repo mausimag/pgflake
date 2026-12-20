@@ -1,0 +1,16 @@
+{
+  "name": "pgflake",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "containerEnv": {
+    "POSTGRES_PASSWORD": "dev",
+    "PGPASSWORD": "dev",
+    "PGHOST": "localhost",
+    "PGUSER": "postgres"
+  },
+  "overrideCommand": false,
+  "remoteUser": "root",
+  "postCreateCommand": "make clean && bear -- make",
+  "postStartCommand": "git config --global --add safe.directory \"${containerWorkspaceFolder}\""
+}

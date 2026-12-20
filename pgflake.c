@@ -1,14 +1,16 @@
 #include "postgres.h"
-#include "fmgr.h"
+
 #include "c.h"
 #include "common/int.h"
-#include "utils/guc.h"
+#include "fmgr.h"
 #include "storage/spin.h"
+#include "utils/guc.h"
 
-#include <time.h>
+#include <errno.h>
+#include <inttypes.h>
 #include <limits.h>
 #include <stdlib.h>
-#include <inttypes.h>
+#include <time.h>
 
 #define TIMESTAMP_BITS 41L
 #define INSTANCE_BITS 10L
@@ -26,8 +28,9 @@
 /* declarations for dynamic loading */
 PG_MODULE_MAGIC;
 
-static uint16_t pgflake_instance_id; /* Postgres instance # */
+static int pgflake_instance_id;      /* Postgres instance # */
 static uint64_t pgflake_start_epoch; /* Epoch start time */
+static char *pgflake_start_epoch_setting;
 
 static uint64_t last_time = 0L;
 static uint16_t sequence = 0L;
@@ -48,109 +51,81 @@ Datum pgflake_extract_instance(PG_FUNCTION_ARGS);
 Datum pgflake_extract_sequence(PG_FUNCTION_ARGS);
 Datum pgflake_generate(PG_FUNCTION_ARGS);
 
-void _PG_init(void)
-{
-    char *tmp_start_epoch;
-    char *endPtr;
-    int tmp_instance_id;
+static bool check_start_epoch(char **value, void **extra, GucSource source) {
+  char *end;
 
-    DefineCustomIntVariable("pgflake.instance_id",
-                            "Sets the id of current intance. It must be unique between instances.",
-                            NULL,
-                            &tmp_instance_id,
-                            1,
-                            1,
-                            MAX_INSTANCE_ID,
-                            PGC_SUSET,
-                            0,
-                            NULL,
-                            NULL,
-                            NULL);
-
-    DefineCustomStringVariable("pgflake.start_epoch",
-                               "Sets the start epoch of current intance.",
-                               NULL,
-                               &tmp_start_epoch,
-                               "1314220021721",
-                               PGC_SUSET,
-                               0,
-                               NULL,
-                               NULL,
-                               NULL);
-
-    pgflake_instance_id = (uint16_t)tmp_instance_id;
-
-    pgflake_start_epoch = strtoull(tmp_start_epoch, &endPtr, 10);
-
-    if (*endPtr)
-        ereport(ERROR,
-                (errcode(ERRCODE_EXTERNAL_ROUTINE_EXCEPTION),
-                 errmsg("invalid start_epoch '%s'",
-                        tmp_start_epoch)));
-
-    SpinLockInit(&mutex);
+  errno = 0;
+  if (**value < '0' || **value > '9')
+    return false;
+  strtoull(*value, &end, 10);
+  return errno != ERANGE && *end == '\0';
 }
 
-static uint64_t
-time_get_curr_unix_msec()
-{
-    struct timespec spec;
-    clock_gettime(CLOCK_REALTIME, &spec);
-    return (uint64_t)(spec.tv_sec * 1000 + spec.tv_nsec / 1000);
+static void assign_start_epoch(const char *value, void *extra) {
+  pgflake_start_epoch = strtoull(value, NULL, 10);
 }
 
-static uint64_t
-generate_id()
-{
-    uint64_t curr_time = 0;
+void _PG_init(void) {
 
-    SpinLockAcquire(&mutex);
+  DefineCustomIntVariable(
+      "pgflake.instance_id",
+      "Sets the id of current intance. It must be unique between instances.",
+      NULL, &pgflake_instance_id, 1, 1, MAX_INSTANCE_ID, PGC_SUSET, 0, NULL,
+      NULL, NULL);
 
-    curr_time = time_get_curr_unix_msec() - pgflake_start_epoch;
+  DefineCustomStringVariable(
+      "pgflake.start_epoch", "Sets the start epoch of current intance.", NULL,
+      &pgflake_start_epoch_setting, "1314220021721", PGC_SUSET, 0,
+      check_start_epoch, assign_start_epoch, NULL);
 
-    if (last_time == curr_time)
-    {
-        sequence = (sequence + 1) & SEQUENCE_MASK;
+  SpinLockInit(&mutex);
+}
 
-        if (sequence == 0)
-        {
-            while (curr_time <= last_time)
-            {
-                curr_time = time_get_curr_unix_msec() - curr_time;
-            }
-        }
+static uint64_t time_get_curr_unix_msec() {
+  struct timespec spec;
+  clock_gettime(CLOCK_REALTIME, &spec);
+  return (uint64_t)(spec.tv_sec * 1000 + spec.tv_nsec / 1000000);
+}
+
+static uint64_t generate_id() {
+  uint64_t curr_time = 0;
+
+  SpinLockAcquire(&mutex);
+
+  curr_time = time_get_curr_unix_msec() - pgflake_start_epoch;
+
+  if (last_time == curr_time) {
+    sequence = (sequence + 1) & SEQUENCE_MASK;
+
+    if (sequence == 0) {
+      while (curr_time <= last_time) {
+        curr_time = time_get_curr_unix_msec() - pgflake_start_epoch;
+      }
     }
-    else
-        sequence = 0;
+  } else
+    sequence = 0;
 
-    last_time = curr_time;
+  last_time = curr_time;
 
-    SpinLockRelease(&mutex);
+  SpinLockRelease(&mutex);
 
-    return (curr_time << TIMESTAMP_SHIFT) |
-           ((uint64_t)pgflake_instance_id << INSTANCE_SHIFT) |
-           sequence;
+  return (curr_time << TIMESTAMP_SHIFT) |
+         ((uint64_t)pgflake_instance_id << INSTANCE_SHIFT) | sequence;
 }
 
-Datum pgflake_extract_time(PG_FUNCTION_ARGS)
-{
-    int64 pgfk_id = PG_GETARG_INT64(0);
-    PG_RETURN_INT64((pgfk_id >> TIMESTAMP_SHIFT) & TIMESTAMP_MASK);
+Datum pgflake_extract_time(PG_FUNCTION_ARGS) {
+  int64 pgfk_id = PG_GETARG_INT64(0);
+  PG_RETURN_INT64((pgfk_id >> TIMESTAMP_SHIFT) & TIMESTAMP_MASK);
 }
 
-Datum pgflake_extract_instance(PG_FUNCTION_ARGS)
-{
-    int64 pgfk_id = PG_GETARG_INT64(0);
-    PG_RETURN_INT16((pgfk_id >> INSTANCE_SHIFT) & INSTANCE_MASK);
+Datum pgflake_extract_instance(PG_FUNCTION_ARGS) {
+  int64 pgfk_id = PG_GETARG_INT64(0);
+  PG_RETURN_INT16((pgfk_id >> INSTANCE_SHIFT) & INSTANCE_MASK);
 }
 
-Datum pgflake_extract_sequence(PG_FUNCTION_ARGS)
-{
-    int64 pgfk_id = PG_GETARG_INT64(0);
-    PG_RETURN_INT16(pgfk_id & SEQUENCE_MASK);
+Datum pgflake_extract_sequence(PG_FUNCTION_ARGS) {
+  int64 pgfk_id = PG_GETARG_INT64(0);
+  PG_RETURN_INT16(pgfk_id & SEQUENCE_MASK);
 }
 
-Datum pgflake_generate(PG_FUNCTION_ARGS)
-{
-    PG_RETURN_INT64(generate_id());
-}
+Datum pgflake_generate(PG_FUNCTION_ARGS) { PG_RETURN_INT64(generate_id()); }

@@ -1,7 +1,8 @@
 {
   "name": "pgflake",
   "build": {
-    "dockerfile": "Dockerfile"
+    "dockerfile": "Dockerfile",
+    "context": ".."
   },
   "containerEnv": {
     "POSTGRES_PASSWORD": "dev",

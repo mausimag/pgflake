@@ -18,10 +18,10 @@ PG_CONFIG = pg_config
 PGXS := $(shell $(PG_CONFIG) --pgxs)
 include $(PGXS)
 
-perf:
-	./scripts/run_sql.sh > ./scripts/plot.tsv
-	gnuplot -p ./scripts/plot.gnu < ./scripts/plot.tsv
-
 .PHONY: test-concurrency
 test-concurrency:
 	./scripts/test_concurrency.sh
+
+.PHONY: benchmark
+benchmark:
+	./scripts/benchmark.sh

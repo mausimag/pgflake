@@ -83,47 +83,6 @@ You can use the following functions to extract information from an ID:
       pgflake_extract_sequence(y) as s -- returns the sequence number
     FROM ttest;
 
-## Benchmark
-
-The charts below are a snapshot from a PostgreSQL 18 development container.
-They compare individual inserts into tables with a primary key, using one or
-eight concurrent clients and three repetitions. `synchronous_commit=off` was
-used for all cases. Results depend on hardware, configuration, workload and
-measurement noise; they are not a production performance guarantee.
-
-![Insert throughput](docs/benchmark/throughput.png)
-
-Throughput is the average inserts per second. Higher is better. The benchmark
-includes client and SQL overhead, table writes and primary key index maintenance.
-
-![Table and index storage per row](docs/benchmark/storage.png)
-
-Storage shows the average bytes per inserted row for the table and primary key
-index, including PostgreSQL page overhead. The one-client runs insert 2,000
-rows and the eight-client runs insert 16,000, so compare generators within the
-same group. pgflake and identity use an 8-byte `bigint`; UUIDv7 uses 16 bytes.
-The total table and index sizes are not necessarily twice as large.
-
-- **pgflake** uses compact, time-ordered IDs with an instance identifier. It
-  requires a preloaded extension, coordinated instance IDs and consistent epoch
-  settings across generators. Its IDs expose timing information and are not
-  secret.
-- **Identity** is built into PostgreSQL and uses an implicit sequence. It
-  coordinates concurrent sessions in one database, but independent instances
-  need separate ranges or another coordination strategy. Values are generally
-  predictable.
-- **UUIDv7** is a standard, time-ordered 128-bit identifier with native generation
-  in PostgreSQL 18+. It avoids coordinating instance IDs at the cost of a larger
-  key. Generated UUIDs have a very low probability of collision, not a guarantee.
-
-None of these IDs replaces authorization checks. To reproduce the charts and
-see individual results, run `make benchmark` in the development container.
-
-## References
-
-- https://instagram-engineering.com/sharding-ids-at-instagram-1cf5a71e5a5c
-- https://medium.com/pinterest-engineering/sharding-pinterest-how-we-scaled-our-mysql-fleet-3f341e96ca6f
-
 ## Development with a Dev Container
 
 Install Docker or Podman and open this repository in a Dev Container with a
@@ -153,20 +112,36 @@ impossible.
 The Dev Container preloads pgflake. After `make install`, restart the container
 to load the updated library before running tests.
 
-### Concurrent benchmark
+## Benchmark
 
-Run `make benchmark` with PostgreSQL 18 or later to compare pgflake, bigint
-identity, and UUIDv7. It creates a temporary database and runs three repetitions
-with one and eight clients. Each client inserts 2,000 rows as individual
-transactions into an equivalent table with a primary key. The generator order
-rotates between repetitions. The output shows
-inserts per second and table and index sizes in bytes. It uses
-`synchronous_commit=off` for every case to focus on generator and index costs;
-the throughput is not a durability benchmark. Each run starts with an empty
-table. Results can vary with the machine and workload, and each generator has
-different uniqueness and operational properties. The command writes result
-files in `benchmark-results/`: individual runs in `results.tsv`, averages in
-`averages.tsv`, a throughput chart in `throughput.png`, and table and index
-storage per row in `storage.tsv` and `storage.png`. Sizes reflect physical
-PostgreSQL pages, including overhead, averaged across runs. Running it again
-replaces those generated files.
+These charts are a snapshot from a PostgreSQL 18 development container. Results
+vary with hardware, configuration, workload, and measurement noise. They are
+not a production performance guarantee.
+
+![Insert throughput](docs/benchmark/throughput.png)
+
+Throughput shows average inserts per second. Higher is better.
+
+![Table and index storage per row](docs/benchmark/storage.png)
+
+Storage shows the average table and primary key index size per row, including
+PostgreSQL page overhead. Compare generators within the same client group.
+Run `make benchmark` to reproduce both charts. The methodology and output files
+are defined in [scripts/benchmark.sh](scripts/benchmark.sh).
+
+- **pgflake** generates compact, time-ordered 64-bit IDs with an instance ID.
+  It requires preloading and consistent instance and epoch configuration. IDs
+  expose timing information and are not secret.
+- **Identity** uses a built-in sequence and coordinates concurrent sessions in
+  one database. Independent instances need separate ranges or coordination.
+  Values are generally predictable.
+- **UUIDv7** is a standard, time-ordered 128-bit ID, generated natively in
+  PostgreSQL 18+. It avoids instance ID coordination but uses more space.
+  Collisions are very unlikely, not impossible.
+
+None of these IDs replaces authorization checks.
+
+## References
+
+- https://instagram-engineering.com/sharding-ids-at-instagram-1cf5a71e5a5c
+- https://medium.com/pinterest-engineering/sharding-pinterest-how-we-scaled-our-mysql-fleet-3f341e96ca6f

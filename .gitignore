@@ -56,3 +56,5 @@ win32ver.rc
 *.exe
 lib*dll.def
 lib*.pc
+
+/benchmark-results/

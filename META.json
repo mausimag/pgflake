@@ -1,0 +1,36 @@
+{
+  "name": "pgflake",
+  "abstract": "Generate compact, time-ordered 64-bit Snowflake IDs",
+  "version": "0.0.1",
+  "maintainer": [
+    "mausimag <me@mausimag.com>"
+  ],
+  "license": "apache_2_0",
+  "provides": {
+    "pgflake": {
+      "file": "pgflake--0.0.1.sql",
+      "version": "0.0.1",
+      "docfile": "README.md",
+      "abstract": "Generate compact, time-ordered 64-bit Snowflake IDs"
+    }
+  },
+  "resources": {
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/mausimag/pgflake.git",
+      "web": "https://github.com/mausimag/pgflake"
+    },
+    "bugtracker": {
+      "web": "https://github.com/mausimag/pgflake/issues"
+    }
+  },
+  "tags": [
+    "id",
+    "snowflake",
+    "bigint"
+  ],
+  "meta-spec": {
+    "version": "1.0.0",
+    "url": "https://pgxn.org/meta/spec.txt"
+  }
+}

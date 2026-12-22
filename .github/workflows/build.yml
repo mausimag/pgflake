@@ -1,0 +1,47 @@
+name: Build and test
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [18]
+    env:
+      PG_VERSION: ${{ matrix.postgres }}
+      PGHOST: 127.0.0.1
+      PGPORT: 55432
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install PostgreSQL
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --batch --yes --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y build-essential "postgresql-$PG_VERSION" "postgresql-server-dev-$PG_VERSION"
+      - name: Build and install
+        run: |
+          make PG_CONFIG="/usr/lib/postgresql/$PG_VERSION/bin/pg_config"
+          sudo make install PG_CONFIG="/usr/lib/postgresql/$PG_VERSION/bin/pg_config"
+      - name: Start PostgreSQL
+        run: |
+          sudo mkdir -p /tmp/pgflake-data
+          sudo chown postgres:postgres /tmp/pgflake-data
+          sudo -u postgres /usr/lib/postgresql/$PG_VERSION/bin/initdb -D /tmp/pgflake-data -A trust
+          sudo -u postgres /usr/lib/postgresql/$PG_VERSION/bin/pg_ctl -D /tmp/pgflake-data -l /tmp/pgflake-postgres.log -o "-p $PGPORT -c shared_preload_libraries=pgflake" -w start
+      - name: Test
+        run: |
+          make installcheck PG_CONFIG="/usr/lib/postgresql/$PG_VERSION/bin/pg_config"
+          make test-concurrency
+      - name: Show test failures
+        if: failure()
+        run: |
+          if [ -f regression.diffs ]; then cat regression.diffs; fi
+          if [ -f /tmp/pgflake-postgres.log ]; then cat /tmp/pgflake-postgres.log; fi

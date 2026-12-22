@@ -1,0 +1,36 @@
+name: Build PGXN release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version=$(jq -r .version META.json)
+          test "$RELEASE_TAG" = "v$version"
+          test "$(jq -r .provides.pgflake.version META.json)" = "$version"
+          grep -Fx "default_version = '$version'" pgflake.control
+          test -f "$(jq -r .provides.pgflake.file META.json)"
+      - name: Package extension
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          git archive --format=zip --prefix="pgflake-${version}/" \
+            -o "pgflake-${version}.zip" HEAD
+      - name: Attach package to GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: pgflake-*.zip
+          fail_on_unmatched_files: true

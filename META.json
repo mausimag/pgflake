@@ -25,9 +25,12 @@
     }
   },
   "tags": [
-    "id",
-    "snowflake",
-    "bigint"
+    "postgres",
+    "postgresql",
+    "relational-database",
+    "sql",
+    "postgresql-extension",
+    "database"
   ],
   "meta-spec": {
     "version": "1.0.0",

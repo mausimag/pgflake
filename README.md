@@ -83,6 +83,14 @@ You can use the following functions to extract information from an ID:
       pgflake_extract_sequence(y) as s -- returns the sequence number
     FROM ttest;
 
+## Upgrading
+
+After installing the new version, run this in each database using pgflake:
+
+```sql
+ALTER EXTENSION pgflake UPDATE;
+```
+
 ## Development with a Dev Container
 
 Install Docker or Podman and open this repository in a Dev Container with a

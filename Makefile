@@ -4,7 +4,8 @@ PG_CPPFLAGS = --std=c99
 OBJS = pgflake.o
 
 EXTENSION = pgflake
-DATA = pgflake--0.0.1.sql
+DATA = pgflake--0.0.2.sql \
+       pgflake--0.0.1--0.0.2.sql
 PGFILEDESC = "pgflake - generate unique ID numbers"
 
 REGRESS = check_dups parsers sortable

@@ -1,15 +1,15 @@
 {
   "name": "pgflake",
   "abstract": "Generate compact, time-ordered 64-bit Snowflake IDs",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "maintainer": [
     "mausimag <me@mausimag.com>"
   ],
   "license": "apache_2_0",
   "provides": {
     "pgflake": {
-      "file": "pgflake--0.0.1.sql",
-      "version": "0.0.1",
+      "file": "pgflake--0.0.2.sql",
+      "version": "0.0.2",
       "docfile": "README.md",
       "abstract": "Generate compact, time-ordered 64-bit Snowflake IDs"
     }
